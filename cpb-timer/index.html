@@ -195,6 +195,47 @@ header h1{font-size:20px;margin:0;line-height:1.1;flex:1 1 auto}
   <div class="row"><button id="dcn">キャンセル</button><button id="dok">保存</button></div>
 </div></div>
 
+<div id="toast" role="status"></div>
+<style>
+body{-webkit-tap-highlight-color:transparent;user-select:none}
+input{user-select:text}
+header{position:sticky;top:0;z-index:5;background:var(--bg);max-width:none;padding:8px 16px}
+header h1{font-size:17px}
+#clock{font-size:28px}
+.seg button{min-width:72px;font-weight:700}
+h2{letter-spacing:0}
+button{transition:transform .08s,filter .08s}
+button:active{transform:scale(.96);filter:brightness(.92)}
+@media(min-width:900px){#app.both{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr)}}
+#tg{grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr));gap:10px}
+.tc .sub{min-height:0}.tc .sub:empty{display:none}
+.tc{container-type:inline-size;padding:12px 14px;gap:6px;border-width:2px;align-content:start;box-shadow:0 1px 3px rgb(0 0 0/.12)}
+.mid{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.tc .bg{font-size:clamp(36px,17cqw,62px);white-space:nowrap}
+.tc.br .bg{font-size:clamp(32px,14cqw,48px)}
+.tt{margin:0;display:grid;gap:2px;font-size:clamp(14px,5cqw,18px);line-height:1.3;border-inline-start:2px solid currentColor;padding-inline-start:10px}
+.tt div{display:flex;justify-content:space-between;gap:8px;white-space:nowrap}
+.tt dt{font-family:"Noto Sans JP",sans-serif;font-weight:400;font-size:13px;align-self:center}
+.tt dd{margin:0}
+.tt .old{font-size:13px;opacity:.7}
+.tc .row .go{min-height:48px}
+.tc.on .go{background:#fff;color:#0d0f11;border-color:#fff}
+.tc.on:not(.hot){background:light-dark(#10304f,#e3eefa);border-color:light-dark(#10304f,#e3eefa);color:light-dark(#fff,#0d1c2b)}
+.tc.on:not(.hot) .go{background:light-dark(#fff,#10304f);color:light-dark(#10304f,#fff);border-color:transparent}
+.tc.al{border:4px solid var(--red)}
+#eb{grid-template-columns:repeat(auto-fill,minmax(min(46%,150px),1fr))}
+#eb button{min-height:64px;align-content:center;font-size:17px;border-inline-start-width:8px}
+#eb button.ks{border-inline-start-color:#1f9d55}
+#eb button.ke{border-inline-start-color:var(--red)}
+#eb button.kc{border-inline-start-color:#1769c2}
+#eb button.live{background:light-dark(#d3f0de,#163a26)}
+#eb button.live small::after{content:"・計測中";color:light-dark(#0f6b37,#7fe0a6);font-weight:700}
+#list li{padding:8px 0}
+#toast{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:7;width:max-content;max-width:calc(100% - 24px);background:var(--ink);color:var(--bg);border-radius:12px;padding:12px 18px;font-weight:700;opacity:0;pointer-events:none;transition:opacity .15s}
+#toast.show{opacity:1}
+@media(max-width:600px){header{gap:6px;padding:6px 10px}header h1{display:none}#clock{font-size:22px;flex:1}.seg button{min-width:0;padding:0 9px;font-size:14px}#wake{font-size:12px;width:62px;line-height:1.2;padding:0 4px!important}#app{padding:10px}#tm>h2{display:none}}
+</style>
+
 <div id="flash" role="alert"><div><b id="fx"></b><small>タップで閉じる</small></div></div>
 
 <script>
@@ -265,8 +306,9 @@ function log(l,t,L){
   const x=s.tm.cpb,c=(x.run||x.acc>0)?el('cpb'):null;
   s.ev.push({t:t||now(),l,c,L:L||[]});save();drawLog();
 }
-function tStart(id,t){const x=s.tm[id];x.run=true;x.st=t;if(!x.fs)x.fs=t}
-function tStop(id,t){const x=s.tm[id],g=t-x.st;x.acc+=g;x.run=false;x.ls=t;return g}
+function segs(x){return x.seg||(x.seg=x.fs?[[x.fs,x.run?0:(x.ls||0)]]:[])}
+function tStart(id,t){const x=s.tm[id];segs(x).push([t,0]);x.run=true;x.st=t;if(!x.fs)x.fs=t}
+function tStop(id,t){const x=s.tm[id],g=t-x.st,q=segs(x);if(q.length)q[q.length-1][1]=t;x.acc+=g;x.run=false;x.ls=t;return g}
 function runKeys(keys,label){
   const t=now(),L=[],part=[],warn=[];let cpn=0;
   keys.forEach(k=>{
@@ -278,27 +320,38 @@ function runKeys(keys,label){
   });
   log(label+(cpn?' #'+cpn:'')+(part.length?'（'+part.join('、')+'）':'')+(warn.length?' ※'+warn.join('、'):''),t,L);
   if(L.some(x=>x.a===1)&&!wantWake)wake(true);
-  save();drawTimers();status('記録：'+label);
+  save();drawTimers();status('記録：'+label);toast('記録しました：'+label);
+  try{navigator.vibrate&&navigator.vibrate(30)}catch(e){}
 }
 
 /* render */
+function times(x){
+  const q=segs(x),n=q.length,a=n?q[n-1]:null;
+  return `<dl class="tt num"><div><dt>開始</dt><dd>${a?clk(a[0]):'--:--:--'}</dd></div><div><dt>終了</dt><dd>${a&&a[1]?clk(a[1]):'--:--:--'}</dd></div>${q.slice(0,-1).slice(-2).map((v,i,r)=>`<div class="old"><dt>${n-r.length+i}回目</dt><dd>${clk(v[0]).slice(0,5)}–${v[1]?clk(v[1]).slice(0,5):''}</dd></div>`).join('')}</dl>`;
+}
+function doses(){
+  const d=s.ev.filter(e=>(e.L||[]).some(l=>l.k==='cp')).slice(-3).reverse();
+  return `<dl class="tt num">${d.length?d.map((e,i)=>`<div${i?' class="old"':''}><dt>${i?'以前':'前回'}</dt><dd>${clk(e.t)}</dd></div>`).join(''):'<div><dt>前回</dt><dd>--:--:--</dd></div>'}</dl>`;
+}
 function drawTimers(){
   $('tg').innerHTML=T.map(t=>{const x=s.tm[t.id];return `<div class="tc${t.br?' br':''}${x.run?' on':''}${x.run&&t.call?' hot':''}" id="c-${t.id}">
     <div class="nm"><span>${t.n}</span>${t.call?`<span class="tag">${s.hcaInt}分ごとコール</span>`:''}</div>
-    <div class="bg num" id="v-${t.id}">${fmt(el(t.id))}</div>
+    <div class="mid"><div class="bg num" id="v-${t.id}">${fmt(el(t.id))}</div>${times(x)}</div>
     <div class="sub" id="s-${t.id}"></div>
     <div class="row"><button class="go" data-t="${t.id}">${x.run?'停止':'開始'}</button><button class="rs" data-r="${t.id}">リセット</button></div></div>`}).join('')+
   `<div class="tc${s.cp.last?' on':''}" id="c-cp">
     <div class="nm"><span>心筋保護液（前回投与から）</span><span class="tag">${s.cpInt}分でアラーム</span></div>
-    <div class="bg num" id="v-cp">${s.cp.last?fmt(now()-s.cp.last):'--:--'}</div>
+    <div class="mid"><div class="bg num" id="v-cp">${s.cp.last?fmt(now()-s.cp.last):'--:--'}</div>${doses()}</div>
     <div class="sub" id="s-cp">投与 ${s.cp.n} 回</div>
     <div class="row"><button class="go" data-cp="1">投与</button><button class="rs" data-r="cp">リセット</button></div></div>`;
+  s.btns.forEach(b=>{const n=$('eb').querySelector(`[data-e="${CSS.escape(b.id)}"]`);if(n)n.className=kind(b.k)});
   tick();
 }
 function drawEvents(){
-  $('eb').innerHTML=s.btns.filter(b=>!b.h).map(b=>`<button data-e="${esc(b.id)}">${esc(b.l)}${b.k?`<small>${LK[b.k]||''}</small>`:''}</button>`).join('');
+  $('eb').innerHTML=s.btns.filter(b=>!b.h).map(b=>`<button data-e="${esc(b.id)}" class="${kind(b.k)}">${esc(b.l)}${b.k?`<small>${LK[b.k]||''}</small>`:''}</button>`).join('');
   if(!$('ed').hidden)drawEditor();
 }
+function kind(k){k=k||'';if(k==='cp')return 'kc';const p=k.split('+');if(p.some(v=>v.endsWith('1'))){return p.filter(v=>v.endsWith('1')).every(v=>s.tm[v.slice(0,-1)]&&s.tm[v.slice(0,-1)].run)?'ks live':'ks'}return p.some(v=>v.endsWith('0'))?'ke':''}
 function drawEditor(){
   const n=s.btns.length;
   $('edl').innerHTML=s.btns.map((b,i)=>`<li class="${b.h?'off':''}">
@@ -319,6 +372,7 @@ function drawMode(){
   $('app').className=s.mode;
   document.querySelectorAll('.seg button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.m===s.mode)));
 }
+function toast(t){const n=$('toast');n.textContent=t+'　'+clk(now());n.classList.add('show');clearTimeout(toast.t);toast.t=setTimeout(()=>n.classList.remove('show'),2500)}
 function status(t){$('st').textContent=t;clearTimeout(status.t);status.t=setTimeout(()=>$('st').textContent='',3000)}
 
 /* tick */
@@ -390,9 +444,9 @@ $('af').addEventListener('submit',e=>{
   s.btns.push({id:'u'+now(),l,k:$('nk').value,h:false});$('nl').value='';$('nk').value='';save();drawEvents();status('ボタンを追加：'+l);
 });
 $('rb').addEventListener('click',e=>arm(e.target,'rb','もう一度押すと初期設定に戻ります',()=>{s.btns=defBtns();save();drawEvents()}));
-$('mf').addEventListener('submit',e=>{e.preventDefault();const v=$('memo').value.trim();if(!v)return;log(v);$('memo').value=''});
-$('list').addEventListener('click',e=>{const tt=e.target.closest('[data-tt]');if(tt){openEdit(+tt.dataset.tt);return}const b=e.target.closest('[data-x]');if(!b)return;arm(b,'x'+b.dataset.x,'削除?',()=>{s.ev.splice(+b.dataset.x,1);save();drawLog()})});
-$('undo').addEventListener('click',()=>{if(!s.ev.length)return;const r=s.ev.pop();save();drawLog();status('取消：'+r.l+'（タイマーは変わりません）')});
+$('mf').addEventListener('submit',e=>{e.preventDefault();const v=$('memo').value.trim();if(!v)return;log(v);toast('記録しました：'+v);$('memo').value=''});
+$('list').addEventListener('click',e=>{const tt=e.target.closest('[data-tt]');if(tt){openEdit(+tt.dataset.tt);return}const b=e.target.closest('[data-x]');if(!b)return;arm(b,'x'+b.dataset.x,'削除?',()=>{s.ev.splice(+b.dataset.x,1);save();drawLog();drawTimers()})});
+$('undo').addEventListener('click',()=>{if(!s.ev.length)return;const r=s.ev.pop();save();drawLog();drawTimers();status('取消：'+r.l+'（タイマーは変わりません）')});
 $('copy').addEventListener('click',async()=>{
   const txt=['体外循環 記録',...s.ev.map(e=>clk(e.t)+'\t'+(e.c!=null?'CPB '+fmt(e.c):'')+'\t'+e.l),'',
     ...T.map(t=>nm(t.id)+'\t'+fmt(el(t.id))),...(s.tm.hca.fs&&s.tm.lsa.fs&&s.tm.lsa.fs>=s.tm.hca.fs?['LSA非灌流（循環停止開始〜LSA灌流）\t'+fmt(s.tm.lsa.fs-s.tm.hca.fs)]:[]),'心筋保護液 投与\t'+s.cp.n+'回'].join('\n');
@@ -437,6 +491,7 @@ function saveEdit(){
     if(l.a===1&&x.fs===e.t)x.fs=nt;
     if(l.a===0&&!x.run&&x.ls===e.t){x.acc+=d;x.ls=nt}
   }
+  for(const l of e.L||[]){const x=s.tm[l.k];if(!x)continue;const i=l.a===1?0:1;const g=segs(x).find(v=>v[i]===e.t);if(g)g[i]=nt}
   e.t=nt;e.ed=true;if(e.c!=null&&!(e.L||[]).some(l=>l.k==='cpb'))e.c=Math.max(0,e.c+d);
   s.ev.sort((a,b)=>a.t-b.t);recalcC();
   T.forEach(t=>{if(t.call)s.tm[t.id].calls=Math.floor(el(t.id)/(s.hcaInt*60000))});
