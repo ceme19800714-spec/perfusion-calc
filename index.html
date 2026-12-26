@@ -97,6 +97,8 @@ th{font-size:13px;color:var(--mute);font-weight:500}
 td{font-family:var(--num)}
 tr.hl td{background:light-dark(#fdecef,#3a1820);font-weight:700}
 .note{font-size:13px;color:var(--mute);margin:8px 0 0}
+input.warn{border-color:#e8a33d!important;background:light-dark(#fff7e8,#2a2113);box-shadow:0 0 0 2px rgba(232,163,61,.35)}
+#warnMsg{display:none;margin:8px 4vw 0;padding:8px 12px;border-radius:10px;background:light-dark(#fff3d6,#2a2113);color:light-dark(#8a5a00,#f2c66d);font-size:13px;font-weight:600}
 details{margin-top:12px;border-radius:14px;background:var(--card2);padding:4px 12px}
 summary{cursor:pointer;min-height:40px;display:flex;align-items:center;font-weight:500;font-size:15px}
 .chk{display:flex;gap:10px;align-items:center;font-size:14px;color:var(--ink);margin-top:4px}
@@ -370,6 +372,7 @@ footer{max-width:960px;margin:auto;padding:4px max(4vw,12px) 24px;font-size:13px
  </div>
 </div>
 
+<div id="warnMsg" role="alert"></div>
 <main>
 <!-- BSA -->
 <section id="t-bsa" class="on">
@@ -551,7 +554,9 @@ const PRESET=[
  {name:'ニカルジピン',amt:50,au:'mg',vol:50,du:'μg/kg/min',steps:[0.5,1,2,3,5]},
  {name:'ヘパリン',amt:10000,au:'U',vol:20,du:'U/h',steps:[200,400,600,800,1000]}
 ];
-let drugs=store.get('drugs',PRESET),mode=store.get('mode','VA'),dir='dose';
+const validDrug=d=>d&&typeof d.name==='string'&&d.amt>0&&d.vol>0&&['mg','μg','U'].includes(d.au)&&DU[d.du]&&Array.isArray(d.steps);
+let drugs=store.get('drugs',PRESET);if(!Array.isArray(drugs)||!drugs.every(validDrug))drugs=JSON.parse(JSON.stringify(PRESET));
+let mode=store.get('mode','VA'),dir='dose';
 const SAVED=['rbcVol','rbcHct','rbcHb','prime','bvk','eck','formula','cnArt','cnVen','cnSvc'];
 const VOLATILE=['h','w','ciT','co','hct','hb','rbcU','ecNow','cnFlow'];
 for(const id of SAVED){const v=store.get(id,null);if(v!=null)$(id).value=v}
@@ -670,7 +675,7 @@ function card(s,rows,lim){
 }
 function opts(group,sel){return '<option value="">選択してください</option>'+SERIES[group].map(s=>`<optgroup label="${s.mk==='E'?'エドワーズ':'泉工医科'}｜${esc(s.name)}">${s.it.map(([c,sz])=>`<option value="${esc(c)}"${c===sel?' selected':''}>${sz}　${esc(label(c))}｜${esc(s.prod)}</option>`).join('')}</optgroup>`).join('')}
 const SEL={selA:['art','EZS24A'],selD:['dual','TF2937O'],selS:['single','TF024L'],selI:['single','TF028L']};
-for(const [id,[g]] of Object.entries(SEL)){$(id).innerHTML=opts(g,'');$(id).addEventListener('change',renderCombo)}
+for(const [id,[g,def]] of Object.entries(SEL)){$(id).innerHTML=opts(g,store.get(id,def));$(id).addEventListener('change',()=>{store.set(id,$(id).value);renderCombo()})}
 
 
 function nice(v){const p=Math.pow(10,Math.floor(Math.log10(v))),m=v/p;return (m<=1?1:m<=2?2:m<=2.5?2.5:m<=5?5:10)*p}
@@ -762,14 +767,17 @@ function renderCan(){
  if(m==='dual'){$('cnVenH').textContent='脱血カニューレの推奨（1本脱血・二段）';$('cnVenOut').innerHTML=SERIES.dual.filter(ok).map(s=>card(s,[['',q]],lv)).join('')}
  else{$('cnVenH').textContent=`脱血カニューレの推奨（2本脱血 SVC ${Math.round(sv*100)}%／IVC ${Math.round(100-sv*100)}%）`;$('cnVenOut').innerHTML=SERIES.single.filter(ok).map(s=>card(s,[['SVC',q*sv],['IVC',q*(1-sv)]],lv)).join('')}
 }
-function all(){renderBSA();renderCPB();renderCan();renderECMO();renderDrug()}
+const RANGES={h:[30,230,'身長'],w:[1,300,'体重'],ciT:[0.5,5,'目標CI'],co:[0,20,'心拍出量'],hct:[5,75,'術前Hct'],hb:[2,25,'術前Hb'],prime:[0,5000,'充填量'],bvk:[40,100,'循環血液量係数'],rbcVol:[50,400,'RBC容量'],rbcHct:[20,90,'RBC Hct'],rbcHb:[5,30,'RBC Hb'],cnFlow:[0,15,'流量'],cnArt:[10,300,'送血ΔP上限'],cnVen:[5,150,'脱血ΔP上限'],cnSvc:[0,100,'SVC比率'],eck:[10,150,'ECMO流量係数'],ecNow:[0,15,'ECMO実流量'],dgIn:[0,100000,'投与量・速度']};
+function validate(){const bad=[];for(const[id,[lo,hi,name]]of Object.entries(RANGES)){const el=$(id),v=parseFloat(el.value);const out=el.value!==''&&(!isFinite(v)||v<lo||v>hi);el.classList.toggle('warn',out);if(out)bad.push(`${name}（${lo}〜${hi}の範囲外）`)}
+ const wm=$('warnMsg');wm.style.display=bad.length?'block':'none';wm.textContent=bad.length?'⚠ 入力値を確認してください：'+bad.join('、')+'。単位や桁の間違いがないか見てください。':''}
+function all(){validate();renderBSA();renderCPB();renderCan();renderECMO();renderDrug()}
 
 /* events */
 $('rbcRep').checked=!!store.get('rbcRep',false);
 $('rbcRep').addEventListener('change',e=>{store.set('rbcRep',e.target.checked);renderCPB()});
 for(const [id,dd] of [['rbcMinus',-1],['rbcPlus',1]])$(id).addEventListener('click',()=>{const v=Math.max(0,(Math.round(n('rbcU'))||0)+dd);$('rbcU').value=v;renderCPB()});
-$('cnAuto').checked=true;
-$('cnAuto').addEventListener('change',renderCan);
+$('cnAuto').checked=store.get('cnAuto',true);
+$('cnAuto').addEventListener('change',()=>{store.set('cnAuto',$('cnAuto').checked);renderCan()});
 $('cnMode').addEventListener('click',e=>{const v=e.target.closest('button')?.dataset.v;if(v){store.set('cnMode',v);renderCan()}});
 $('cnMk').addEventListener('click',e=>{const v=e.target.closest('button')?.dataset.v;if(v){store.set('cnMk',v);renderCan()}});
 for(const id of SAVED)$(id).addEventListener('input',()=>{store.set(id,$(id).value);all()});
@@ -780,7 +788,7 @@ document.querySelectorAll('nav button').forEach(b=>b.addEventListener('click',()
  document.querySelectorAll('nav button').forEach(x=>x.setAttribute('aria-selected',x===b));
  document.querySelectorAll('section').forEach(s=>s.classList.toggle('on',s.id==='t-'+b.dataset.t));
  store.set('tab',b.dataset.t);window.scrollTo(0,0)}));
-$('mode').addEventListener('click',e=>{const m=e.target.closest('button')?.dataset.m;if(!m)return;mode=m;store.set('mode',m);$('eck').value=m==='VA'?60:70;store.set('eck',$('eck').value);renderECMO()});
+$('mode').addEventListener('click',e=>{const m=e.target.closest('button')?.dataset.m;if(!m||m===mode)return;store.set('eck_'+mode,$('eck').value);mode=m;store.set('mode',m);$('eck').value=store.get('eck_'+m,m==='VA'?60:70);store.set('eck',$('eck').value);renderECMO()});
 $('dir').addEventListener('click',e=>{const d=e.target.closest('button')?.dataset.d;if(!d)return;dir=d;const dr=drugs[di()];$('dgIn').value=d==='dose'?(dr?.steps?.[1]??1):5;renderDrug()});
 /* live composition editing */
 const editMap={eName:['name',v=>v.trim()||'名称未設定'],eAmt:['amt',v=>parseFloat(v)],eVol:['vol',v=>parseFloat(v)],eAU:['au',v=>v],eDU:['du',v=>v]};
